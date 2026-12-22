@@ -1,8 +1,10 @@
-// All drawing: the Palm Loop circuit, vector karts with drift smoke and
-// boost flames, HUD (lap, place, time, speed, item, standings, minimap),
-// the title / paint-shop menu, countdown, pause and the results podium.
+// HUD and screens: lap, place, time, speed, item-pickup slot, health
+// bar and lives, standings, minimap, title / paint-shop menu (title
+// shown immediately), countdown, pause, game over and results podium.
+// The 3D third-person world itself is drawn by render3d.js.
 import { TRACK_HALF, LAPS, ITEMS, SKINS, CONTROLS } from './config.js';
-import { points, scenery, boostPads, shortcut, at, posAt, SAMPLES, WORLD } from './track.js';
+import { points, WORLD } from './track.js';
+import { drawWorld3d } from './render3d.js';
 
 const FONT = '"Arial Black", "Segoe UI", system-ui, sans-serif';
 export const fmtTime = (t) => {
@@ -25,156 +27,6 @@ function text(ctx, str, x, y, size, color = '#fff', align = 'left', weight = '')
   ctx.textAlign = align; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillText(str, x + 2, y + 2);
   ctx.fillStyle = color; ctx.fillText(str, x, y);
-}
-
-// ---------- world ----------
-function drawGround(ctx, cam) {
-  const g = ctx.createLinearGradient(0, cam.y - 900, 0, cam.y + 900);
-  g.addColorStop(0, '#3d9e4f'); g.addColorStop(1, '#2c7a3c');
-  ctx.fillStyle = g;
-  ctx.fillRect(WORLD.minX, WORLD.minY, WORLD.maxX - WORLD.minX, WORLD.maxY - WORLD.minY);
-  // mown checker stripes
-  ctx.fillStyle = 'rgba(255,255,255,0.045)';
-  const cell = 170;
-  for (let x = Math.floor(WORLD.minX / cell); x * cell < WORLD.maxX; x++)
-    for (let y = Math.floor(WORLD.minY / cell); y * cell < WORLD.maxY; y++)
-      if ((x + y) % 2 === 0) ctx.fillRect(x * cell, y * cell, cell, cell);
-  // lake in the infield
-  ctx.fillStyle = '#2fa8c9';
-  ctx.beginPath(); ctx.ellipse(-60, -60, 300, 190, 0.4, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.beginPath(); ctx.ellipse(-140, -120, 130, 46, 0.4, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#e8d9a0'; ctx.lineWidth = 16;
-  ctx.beginPath(); ctx.ellipse(-60, -60, 308, 198, 0.4, 0, 7); ctx.stroke();
-}
-
-function ribbon(ctx, width, style, dash = null) {
-  ctx.beginPath();
-  points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
-  ctx.closePath();
-  ctx.lineWidth = width; ctx.strokeStyle = style;
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (dash) ctx.setLineDash(dash);
-  ctx.stroke(); ctx.setLineDash([]);
-}
-
-function drawTrack(ctx, time) {
-  // dirt shortcut under the asphalt edges
-  ctx.strokeStyle = '#b98a52'; ctx.lineWidth = 96; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(shortcut.ax, shortcut.ay); ctx.lineTo(shortcut.bx, shortcut.by); ctx.stroke();
-  ctx.strokeStyle = 'rgba(90,60,30,0.5)'; ctx.lineWidth = 5; ctx.setLineDash([16, 22]);
-  ctx.beginPath(); ctx.moveTo(shortcut.ax, shortcut.ay); ctx.lineTo(shortcut.bx, shortcut.by); ctx.stroke();
-  ctx.setLineDash([]);
-  ribbon(ctx, TRACK_HALF * 2 + 34, '#274d2e');                    // grass verge shadow
-  ribbon(ctx, TRACK_HALF * 2 + 18, '#e8e4da');                    // curb base
-  ribbon(ctx, TRACK_HALF * 2 + 18, '#d63a2e', [46, 46]);          // red curb blocks
-  ribbon(ctx, TRACK_HALF * 2, '#3c4148');                         // asphalt
-  ribbon(ctx, TRACK_HALF * 2 - 26, '#454b54');                    // worn racing surface
-  ribbon(ctx, 5, 'rgba(255,255,255,0.75)', [34, 40]);             // centre dashes
-  // boost pads
-  for (const pad of boostPads) {
-    ctx.save(); ctx.translate(pad.x, pad.y); ctx.rotate(pad.angle);
-    const pulse = 0.75 + Math.sin(time * 6) * 0.25;
-    ctx.fillStyle = `rgba(255,150,30,${0.85 * pulse})`;
-    for (let i = -1; i <= 1; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * 30 - 12, -52); ctx.lineTo(i * 30 + 14, 0); ctx.lineTo(i * 30 - 12, 52);
-      ctx.lineTo(i * 30 - 26, 0); ctx.closePath(); ctx.fill();
-    }
-    ctx.restore();
-  }
-  // start / finish checker line + gantry
-  const s = at(0);
-  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.ty, s.tx));
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) {
-    ctx.fillStyle = (r + c) % 2 ? '#14161a' : '#f4f4f4';
-    ctx.fillRect(-18 + r * 13, -TRACK_HALF + c * (TRACK_HALF * 2 / 12), 13, TRACK_HALF * 2 / 12);
-  }
-  ctx.restore();
-  for (const side of [-1, 1]) {
-    const p = posAt(0, side * (TRACK_HALF + 26));
-    ctx.fillStyle = '#22262e'; ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, 7); ctx.fill();
-  }
-  const banner = posAt(13, 0);   // gantry just past the line, checker stays visible
-  ctx.save(); ctx.translate(banner.x, banner.y); ctx.rotate(banner.angle);
-  ctx.fillStyle = 'rgba(16,20,28,0.92)'; rr(ctx, -26, -TRACK_HALF - 30, 52, (TRACK_HALF + 30) * 2, 10); ctx.fill();
-  ctx.rotate(Math.PI / 2);
-  text(ctx, '★ COMET KART GP ★', 0, 0, 30, '#ffd23f', 'center');
-  ctx.restore();
-}
-
-function drawScenery(ctx, time) {
-  for (const s of scenery) {
-    ctx.save(); ctx.translate(s.x, s.y);
-    if (s.kind === 'palm') {
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.beginPath(); ctx.ellipse(10, 12, s.r * 0.9, s.r * 0.5, 0.6, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#8a6a3b'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(8, -s.r * 0.5, 16, -s.r * 0.8); ctx.stroke();
-      ctx.translate(16, -s.r * 0.8);
-      for (let i = 0; i < 7; i++) {
-        const a = i / 7 * Math.PI * 2 + s.seed + Math.sin(time * 1.3 + s.seed) * 0.05;
-        ctx.strokeStyle = i % 2 ? '#2f9e4f' : '#37b558'; ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(Math.cos(a) * s.r, Math.sin(a) * s.r * 0.6 - 8,
-          Math.cos(a) * s.r * 1.5, Math.sin(a) * s.r * 0.9 + 14);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#6e4f22'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, 7); ctx.fill();
-    } else if (s.kind === 'pine') {
-      ctx.fillStyle = 'rgba(0,0,0,0.2)';
-      ctx.beginPath(); ctx.ellipse(8, 10, s.r, s.r * 0.55, 0.5, 0, 7); ctx.fill();
-      for (let i = 0; i < 3; i++) {
-        ctx.fillStyle = ['#1e6b34', '#258544', '#2f9e4f'][i];
-        ctx.beginPath(); ctx.arc(0, -i * s.r * 0.34, s.r * (1 - i * 0.26), 0, 7); ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(255,255,255,0.25)';
-      ctx.beginPath(); ctx.arc(-s.r * 0.3, -s.r * 0.75, s.r * 0.28, 0, 7); ctx.fill();
-    } else if (s.kind === 'rock') {
-      ctx.fillStyle = '#8d9299';
-      ctx.beginPath();
-      for (let i = 0; i < 7; i++) {
-        const a = i / 7 * Math.PI * 2, rad = s.r * (0.7 + 0.3 * Math.sin(s.seed + i * 2.4));
-        i === 0 ? ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad * 0.75)
-                : ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad * 0.75);
-      }
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.3)';
-      ctx.beginPath(); ctx.ellipse(-s.r * 0.25, -s.r * 0.3, s.r * 0.4, s.r * 0.22, -0.5, 0, 7); ctx.fill();
-    } else if (s.kind === 'bush') {
-      ctx.fillStyle = '#2c8a44';
-      for (const [dx, dy, r] of [[0, 0, 1], [-0.7, 0.3, 0.7], [0.7, 0.3, 0.75]]) {
-        ctx.beginPath(); ctx.arc(dx * s.r, dy * s.r, r * s.r * 0.8, 0, 7); ctx.fill();
-      }
-      ctx.fillStyle = '#ff7eb6';
-      for (let i = 0; i < 5; i++) {
-        ctx.beginPath();
-        ctx.arc(Math.sin(s.seed + i * 2.7) * s.r * 0.8, Math.cos(s.seed + i * 1.9) * s.r * 0.5, 3.4, 0, 7);
-        ctx.fill();
-      }
-    } else if (s.kind === 'tent') {
-      ctx.rotate(s.angle || 0);
-      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(-52, -34, 112, 76);
-      ctx.fillStyle = ['#e63b2e', '#2e9be6', '#f5a623', '#9b4de6'][Math.floor(s.seed) % 4];
-      rr(ctx, -56, -40, 112, 80, 8); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      for (let i = -2; i <= 2; i++) ctx.fillRect(i * 22 - 5, -40, 10, 80);
-      text(ctx, 'GP', 0, 2, 30, '#17202a', 'center');
-    } else if (s.kind === 'stand') {
-      ctx.rotate(s.angle || 0);
-      ctx.fillStyle = '#2a2f38'; rr(ctx, -150, -70, 300, 140, 12); ctx.fill();
-      const crowd = ['#ffd23f', '#ff7eb6', '#39c2ff', '#ffffff', '#3fbf5a', '#ff8a1e'];
-      for (let row = 0; row < 5; row++) for (let i = 0; i < 26; i++) {
-        ctx.fillStyle = crowd[(i * 7 + row * 3) % crowd.length];
-        const bounce = Math.sin(time * 5 + i * 1.7 + row) * 2.4;
-        ctx.beginPath(); ctx.arc(-138 + i * 11, -48 + row * 24 + bounce, 4.2, 0, 7); ctx.fill();
-      }
-      ctx.fillStyle = '#e63b2e'; rr(ctx, -158, -92, 316, 26, 8); ctx.fill();
-      text(ctx, 'PALM LOOP GRANDSTAND', 0, -78, 19, '#fff', 'center');
-    }
-    ctx.restore();
-  }
 }
 
 // ---------- karts & items ----------
@@ -238,52 +90,6 @@ export function drawKart(ctx, k, time, scale = 1) {
   }
 }
 
-function drawItems(ctx, race, time) {
-  for (const box of race.boxes) {
-    if (box.taken > 0) continue;
-    const bob = Math.sin(time * 3 + box.spin) * 4;
-    ctx.save(); ctx.translate(box.x, box.y + bob); ctx.rotate(Math.sin(box.spin) * 0.35);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath(); ctx.ellipse(0, 22 - bob, 17, 6, 0, 0, 7); ctx.fill();
-    const grad = ctx.createLinearGradient(-18, -18, 18, 18);
-    grad.addColorStop(0, '#ffe45e'); grad.addColorStop(0.5, '#ffb020'); grad.addColorStop(1, '#ff7e1e');
-    ctx.fillStyle = grad; rr(ctx, -18, -18, 36, 36, 8); ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; rr(ctx, -18, -18, 36, 36, 8); ctx.stroke();
-    text(ctx, '?', 0, 1, 27, '#7a3b00', 'center');
-    ctx.restore();
-  }
-  for (const peel of race.peels) {
-    ctx.save(); ctx.translate(peel.x, peel.y);
-    ctx.fillStyle = '#ffd23f';
-    for (let i = 0; i < 4; i++) {
-      ctx.save(); ctx.rotate(i * Math.PI / 2 + 0.4);
-      ctx.beginPath(); ctx.ellipse(9, 0, 11, 4.6, 0.5, 0, 7); ctx.fill(); ctx.restore();
-    }
-    ctx.fillStyle = '#e0a800'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
-    ctx.restore();
-  }
-  for (const r of race.rockets) {
-    ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.angle);
-    ctx.fillStyle = '#e8ecf2'; rr(ctx, -14, -6, 26, 12, 6); ctx.fill();
-    ctx.fillStyle = '#ff4d6d';
-    ctx.beginPath(); ctx.moveTo(12, -6); ctx.lineTo(24, 0); ctx.lineTo(12, 6); ctx.closePath(); ctx.fill();
-    rr(ctx, -16, -13, 9, 7, 2); ctx.fill(); rr(ctx, -16, 6, 9, 7, 2); ctx.fill();
-    ctx.fillStyle = '#ff8a1e';
-    ctx.beginPath(); ctx.moveTo(-14, -4); ctx.lineTo(-30 - Math.sin(time * 40) * 6, 0);
-    ctx.lineTo(-14, 4); ctx.closePath(); ctx.fill();
-    ctx.restore();
-  }
-}
-
-function drawParticles(ctx, particles) {
-  for (const p of particles) {
-    ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * (p.alpha ?? 0.8);
-    ctx.fillStyle = p.color;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
 // ---------- HUD ----------
 function drawMinimap(ctx, race, x, y, w, h) {
   panel(ctx, x, y, w, h, 'rgba(10,24,18,0.62)');
@@ -342,12 +148,23 @@ function drawHud(ctx, race, w, h) {
     ctx.fillStyle = it.color; rr(ctx, 30, h - 76, 48, 48, 10); ctx.fill();
     text(ctx, it.icon, 54, h - 51, 30, '#17202a', 'center');
     text(ctx, it.label, 92, h - 62, 21, '#fff');
-    text(ctx, 'SPACE to use', 92, h - 38, 13, '#cfe8d4');
+    text(ctx, 'ITEM PICKUP · SPACE', 92, h - 38, 12.5, '#cfe8d4');
   } else {
     text(ctx, 'NO ITEM', 114, h - 62, 20, '#8fae97', 'center');
-    text(ctx, 'grab a ? box', 114, h - 38, 13, '#8fae97', 'center');
+    text(ctx, 'drive through a ? pickup', 114, h - 38, 12.5, '#8fae97', 'center');
   }
   if (p.shield > 0) text(ctx, '◉ SHIELD UP', 114, h - 286, 17, '#39c2ff', 'center');
+  // bottom-centre: health bar + lives (hearts)
+  panel(ctx, w / 2 - 190, h - 92, 380, 76);
+  text(ctx, 'HEALTH', w / 2 - 168, h - 70, 17, '#fff');
+  const hearts = '♥'.repeat(Math.max(0, p.lives)) + '♡'.repeat(Math.max(0, 3 - p.lives));
+  text(ctx, hearts, w / 2 + 168, h - 70, 24, '#ff4d6d', 'right');
+  text(ctx, `LIVES ${Math.max(0, p.lives)}`, w / 2 + 58, h - 70, 15, '#cfe8d4', 'right');
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; rr(ctx, w / 2 - 168, h - 50, 336, 22, 11); ctx.fill();
+  const hp = Math.max(0, p.health) / 100;
+  ctx.fillStyle = hp > 0.45 ? '#3fbf5a' : hp > 0.22 ? '#ffd23f' : '#ff4d4d';
+  if (hp > 0) { rr(ctx, w / 2 - 168, h - 50, Math.max(22, 336 * hp), 22, 11); ctx.fill(); }
+  text(ctx, `${Math.ceil(Math.max(0, p.health))} / 100`, w / 2, h - 39, 16, '#fff', 'center');
   if (race.message && race.msgT > 0) {
     ctx.globalAlpha = Math.min(1, race.msgT);
     text(ctx, race.message, w / 2, h * 0.24, 44, '#ffd23f', 'center');
@@ -369,7 +186,7 @@ export function menuLayout(w, h) {
 function drawMenu(ctx, race, w, h, time) {
   ctx.fillStyle = 'rgba(8,26,16,0.55)'; ctx.fillRect(0, 0, w, h);
   text(ctx, '★ COMET KART GP ★', w / 2, h * 0.13, Math.min(72, w / 13), '#ffd23f', 'center');
-  text(ctx, 'Three laps of Palm Loop · five rivals · one very shiny trophy', w / 2, h * 0.13 + 56, 21, '#eaffef', 'center');
+  text(ctx, '3D kart racing · 3 laps · item pickups · health & 3 lives', w / 2, h * 0.13 + 56, 21, '#eaffef', 'center');
   text(ctx, 'PICK YOUR KART', w / 2, h * 0.52 - 34, 22, '#fff', 'center');
   const layout = menuLayout(w, h);
   layout.cards.forEach((card, i) => {
@@ -456,28 +273,27 @@ function drawResults(ctx, race, w, h, time) {
   text(ctx, 'ENTER / click — race again      ESC — title screen', w / 2, h - 34, 19, '#ffd23f', 'center');
 }
 
+function drawGameOver(ctx, race, w, h) {
+  ctx.fillStyle = 'rgba(30,6,6,0.62)'; ctx.fillRect(0, 0, w, h);
+  text(ctx, '💥 GAME OVER', w / 2, h * 0.3, 68, '#ff4d4d', 'center');
+  text(ctx, 'Your kart is wrecked — all 3 lives lost.', w / 2, h * 0.3 + 62, 24, '#fff', 'center');
+  text(ctx, `You reached lap ${Math.min(race.player.lap, LAPS)} of ${LAPS} · ${ordinal(race.player.place)} place`,
+    w / 2, h * 0.3 + 104, 21, '#ffd23f', 'center');
+  text(ctx, 'Tip: red-cross pickups repair 50 health. Shields block hits.',
+    w / 2, h * 0.3 + 146, 19, '#cfe8d4', 'center');
+  text(ctx, 'ENTER / click — race again      ESC — title screen', w / 2, h - 44, 20, '#ffd23f', 'center');
+}
+
 export function drawScene(ctx, race, w, h, time) {
-  const cam = race.cam;
-  ctx.fillStyle = '#2c7a3c'; ctx.fillRect(0, 0, w, h);
-  ctx.save();
-  ctx.translate(w / 2, h / 2);
-  ctx.scale(cam.zoom, cam.zoom);
-  ctx.translate(-cam.x, -cam.y);
-  drawGround(ctx, cam);
-  drawTrack(ctx, time);
-  drawScenery(ctx, time);
-  drawItems(ctx, race, time);
-  drawParticles(ctx, race.particles);
-  const sorted = [...race.karts].sort((a, b) => a.y - b.y);
-  for (const k of sorted) drawKart(ctx, k, time);
-  ctx.restore();
-  // soft vignette
-  const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.max(w, h) * 0.72);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,20,10,0.34)');
+  // Third-person 3D view from behind the player's kart.
+  drawWorld3d(ctx, race, w, h, time);
+  const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.46, w / 2, h / 2, Math.max(w, h) * 0.74);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,20,10,0.26)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
 
   if (race.phase === 'menu') drawMenu(ctx, race, w, h, time);
   else if (race.phase === 'finish') drawResults(ctx, race, w, h, time);
+  else if (race.phase === 'gameover') { drawHud(ctx, race, w, h); drawGameOver(ctx, race, w, h); }
   else {
     drawHud(ctx, race, w, h);
     if (race.phase === 'countdown') drawCountdown(ctx, race, w, h);

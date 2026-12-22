@@ -76,6 +76,13 @@ export function freshItemBoxes() {
     }
   return boxes;
 }
+// Red-cross health pickups: drive through one to repair 50 health.
+export function freshRepairs() {
+  return [118, 252, 378, 505, 618].map((idx, i) => {
+    const p = posAt(idx, i % 2 ? -34 : 34);
+    return { x: p.x, y: p.y, index: idx, taken: 0, spin: i * 1.7 };
+  });
+}
 export const boostPads = [128, 262, 492, 608].map((idx) => {
   const p = posAt(idx, 0);
   return { x: p.x, y: p.y, angle: p.angle, index: idx };

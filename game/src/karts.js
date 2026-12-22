@@ -1,6 +1,6 @@
 // Kart physics, drift, collisions and the five AI rivals: racing-line
 // following, corner braking, overtaking avoidance and mild rubber-banding.
-import { TOP_SPEED, BOOST_SPEED, KART_RADIUS, TRACK_HALF, LAPS } from './config.js';
+import { TOP_SPEED, BOOST_SPEED, KART_RADIUS, TRACK_HALF, LAPS, MAX_HEALTH, START_LIVES } from './config.js';
 import { at, gridSlot, nearestIndex, lateralOf, onShortcut, SAMPLES } from './track.js';
 
 export function makeKart(def, slot, isPlayer) {
@@ -11,6 +11,7 @@ export function makeKart(def, slot, isPlayer) {
     index: ((SAMPLES - 14 - Math.floor(slot / 2) * 15) % SAMPLES + SAMPLES) % SAMPLES,
     lap: 1, progress: -slot * 0.001, crossedHalf: false, finished: false, finishTime: 0,
     item: null, shield: 0, boost: 0, spin: 0, drift: 0, driftDir: 0, driftCharge: 0,
+    health: MAX_HEALTH, lives: START_LIVES, invuln: 0, damageCooldown: 0, dead: false,
     offTrack: false, lane: (slot % 2 === 0 ? -34 : 34), laneTimer: Math.random() * 3,
     itemTimer: 2 + Math.random() * 4, wobble: Math.random() * 10, place: slot + 1,
   };
@@ -18,7 +19,29 @@ export function makeKart(def, slot, isPlayer) {
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// Damage: hits, walls and hard shunts drain health; at zero the kart
+// loses a life and respawns on the racing line, or the race is over.
+export function damageKart(k, amount, race, source) {
+  if (k.invuln > 0 || k.finished || k.dead) return;
+  k.health = Math.max(0, k.health - amount);
+  race.onDamage(k, amount, source);
+  if (k.health <= 0) {
+    k.lives--;
+    if (k.lives > 0) {
+      k.health = MAX_HEALTH;
+      k.invuln = 3; k.spin = 0; k.boost = 0; k.item = null;
+      resetToTrack(k);
+      race.onRespawn(k);
+    } else {
+      k.dead = true; k.speed = 0;
+      race.onGameOver(k);
+    }
+  }
+}
+
 export function driveKart(k, ctrl, dt, race) {
+  if (k.invuln > 0) k.invuln -= dt;
+  if (k.damageCooldown > 0) k.damageCooldown -= dt;
   if (k.spin > 0) {
     k.spin -= dt;
     k.angle += dt * 11;
@@ -66,6 +89,10 @@ export function driveKart(k, ctrl, dt, race) {
   if (Math.abs(lat) > TRACK_HALF + 130 && !onShortcut(k.x, k.y)) {
     const p = at(k.index), over = Math.abs(lat) - (TRACK_HALF + 130);
     k.x -= p.nx * Math.sign(lat) * over; k.y -= p.ny * Math.sign(lat) * over;
+    if (Math.abs(k.speed) > 210 && k.damageCooldown <= 0) {
+      k.damageCooldown = 1.1;
+      damageKart(k, 14, race, 'wall');       // scraping the outer wall hurts
+    }
     k.speed *= 0.72;
   }
   if (k.index > SAMPLES * 0.42 && k.index < SAMPLES * 0.62) k.crossedHalf = true;
@@ -89,6 +116,10 @@ export function collideKarts(karts, race) {
       const rel = (a.speed - b.speed);
       a.speed -= rel * 0.22; b.speed += rel * 0.22;
       if (Math.abs(rel) > 90) race.onBump(a, b);
+      if (Math.abs(rel) > 190) {              // a hard shunt dents both karts
+        if (a.damageCooldown <= 0) { a.damageCooldown = 1.1; damageKart(a, 10, race, 'shunt'); }
+        if (b.damageCooldown <= 0) { b.damageCooldown = 1.1; damageKart(b, 10, race, 'shunt'); }
+      }
     }
   }
 }

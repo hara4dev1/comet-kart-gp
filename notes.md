@@ -1,6 +1,6 @@
 # Comet Kart GP — notes
 
-An original top-down kart racer built for the make.fun "best kart racer
+An original 3D third-person kart racer built for the make.fun "best kart racer
 game" bounty. Pure static files, no build step, no network requests:
 open `game/index.html` in desktop Chrome (or serve `game/` with any
 static server) and play offline. All art is drawn with canvas vector
@@ -8,6 +8,10 @@ shapes and all sound is synthesised with WebAudio — no external assets.
 
 ## What was built
 
+- **3D third-person camera** behind and above your kart (canvas
+  perspective projection in `render3d.js`, no engine or assets): the
+  circuit, shaded 3D karts with drivers, floating item-pickup cubes,
+  trees, tents and the grandstand are projected every frame.
 - **Palm Loop**, a closed-loop circuit (Catmull-Rom spline ribbon) with
   red/white curbs, a checkered start line under a gantry banner, boost
   pads, a dirt shortcut across the hairpin, a lake, palms, pines, tents
@@ -21,7 +25,15 @@ shapes and all sound is synthesised with WebAudio — no external assets.
   and release boost, off-track grass slowdown, soft outer wall, and
   kart-to-kart collision shoves. A rocket start rewards holding W
   through the countdown.
-- **Items** from `?` boxes in rows across the track (respawn in 6 s),
+- **Health and lives**: a 100-point health bar and 3 hearts in the HUD.
+  Rocket hits (-38), peels (-26), wall scrapes (-14) and hard shunts
+  (-10) drain health with a red damage flash; at zero you lose a life
+  and respawn on the racing line with brief invulnerability, and losing
+  all 3 lives is game over. Red-cross health pickups repair 50 health.
+  Rivals carry mini health bars over their name tags.
+- **Item pickups** from floating `?` cubes in rows across the track
+  (respawn in 6 s; collecting one shows an "ITEM PICKUP" toast and
+  fills the HUD item slot),
   catch-up weighted so trailers draw speed and leaders draw defence:
   Turbo boost, Shield (blocks one hit), Peel dropped behind you, and a
   homing Rocket that hunts the kart ahead. Hits spin you exactly once;
@@ -50,8 +62,9 @@ shapes and all sound is synthesised with WebAudio — no external assets.
 - `game/index.html` + `game/src/` — the game, split by job:
   `config.js` tuning/skins/items, `track.js` circuit and scenery,
   `karts.js` physics and AI, `items.js` item boxes and payloads,
-  `input.js` keyboard/mouse, `audio.js` synth sound, `render.js` all
-  drawing and HUD, `main.js` race state machine and `?shot=` scenes.
+  `input.js` keyboard/mouse, `audio.js` synth sound, `render3d.js`
+  the 3D third-person world, `render.js` HUD and screens, `main.js`
+  race state machine and `?shot=` scenes.
 - `main.ts` — hand-in program: copies `game/` and `screenshots/` to
   `/output` (or `MAKEFUN_OUTPUT_DIR`) and writes `dossier.json` with
   the kit's `vendor/makefun-game.ts`, included unchanged.

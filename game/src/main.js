@@ -3,7 +3,7 @@
 // podium and the Golden Comet unlock. Also stages ?shot= scenes so the
 // entry screenshots are real renders of this exact code.
 import { RACERS, SKINS, LAPS } from './config.js';
-import { freshItemBoxes, posAt, at } from './track.js';
+import { freshItemBoxes, freshRepairs, posAt, at } from './track.js';
 import { makeKart, driveKart, aiControl, collideKarts, resetToTrack } from './karts.js';
 import { useItem, updateItems } from './items.js';
 import { initInput, input, endFrame, wasPressed, keys } from './input.js';
@@ -30,7 +30,8 @@ const store = {
 
 const race = {
   phase: 'menu', time: 0, count: 0, countBeep: 4,
-  karts: [], boxes: freshItemBoxes(), peels: [], rockets: [], particles: [],
+  karts: [], boxes: freshItemBoxes(), repairs: freshRepairs(), peels: [], rockets: [], particles: [],
+  camAngle: 0, damageFlash: 0,
   standings: [], player: null, message: '', msgT: 0,
   skinIdx: Math.min(SKINS.length - 1, Number(store.get('ckgp-skin') || 0)),
   unlocked: store.get('ckgp-gold') === '1', justUnlocked: false,
@@ -38,6 +39,7 @@ const race = {
   cam: { x: 0, y: -900, zoom: 0.62 },
   fx: {}, rubber: () => 1,
   onLap() {}, onFinish() {}, onBump() {}, onDriftBoost() {},
+  onDamage() {}, onRespawn() {}, onGameOver() {},
 };
 if (SKINS[race.skinIdx].locked && !race.unlocked) race.skinIdx = 0;
 
@@ -47,7 +49,7 @@ function buildGrid() {
   Object.assign(race.karts[0], { color: skin.color, dark: skin.dark, accent: skin.accent });
   race.player = race.karts[0];
   race.standings = [...race.karts];
-  race.boxes = freshItemBoxes();
+  race.boxes = freshItemBoxes(); race.repairs = freshRepairs(); race.damageFlash = 0;
   race.peels = []; race.rockets = []; race.particles = [];
   race.time = 0; race.bestLap = 0; race.lapStart = 0;
   race.message = ''; race.msgT = 0; race.finishTimer = 0;
@@ -55,9 +57,8 @@ function buildGrid() {
   snapCamera();
 }
 function snapCamera() {
-  const p = race.player;
-  race.cam.x = p.x; race.cam.y = p.y - 60;
-  race.cam.zoom = race.phase === 'menu' ? 0.55 : 0.92;
+  // Third-person camera rides behind the kart; only its heading is state.
+  race.camAngle = race.player.angle;
 }
 function say(msg, secs = 2.2) { race.message = msg; race.msgT = secs; }
 function announce(msg) { statusEl.textContent = msg; }
@@ -73,7 +74,7 @@ function spawnParticles(x, y, n, color, speed, life, r, alpha) {
   }
 }
 race.fx = {
-  pickup(k) { if (k.isPlayer) { sfx.pickup(); say(`Got ${k.item.toUpperCase()}!`, 1.4); } spawnParticles(k.x, k.y, 10, '#ffd23f', 90, 0.5, 4, 0.9); },
+  pickup(k) { if (k.isPlayer) { sfx.pickup(); say(`ITEM PICKUP: ${k.item.toUpperCase()}!`, 1.8); announce(`Item pickup: ${k.item}`); } spawnParticles(k.x, k.y, 10, '#ffd23f', 90, 0.5, 4, 0.9); },
   boost(k) { if (k.isPlayer) sfx.boost(); },
   shield(k) { if (k.isPlayer) sfx.shieldPop(); },
   peel() {},
@@ -83,6 +84,7 @@ race.fx = {
     spawnParticles(k.x, k.y, 16, '#ffffff', 130, 0.6, 5, 0.9);
     if (k.isPlayer) { sfx.spin(); say('SPUN OUT!', 1.6); }
   },
+  repair(k) { spawnParticles(k.x, k.y, 14, '#3fbf5a', 110, 0.6, 5, 0.9); if (k.isPlayer) { sfx.pickup(); say('+50 HEALTH REPAIR!', 1.6); announce('Health repaired'); } },
   shieldPop(k) { spawnParticles(k.x, k.y, 14, '#39c2ff', 150, 0.5, 4, 0.9); if (k.isPlayer) { sfx.shieldPop(); say('SHIELD SAVED YOU!', 1.6); } },
 };
 race.rubber = (k) => {
@@ -92,6 +94,20 @@ race.rubber = (k) => {
 };
 race.onDriftBoost = (k) => { if (k.isPlayer) { sfx.driftBoost(); say('DRIFT BOOST!', 1.1); } };
 race.onBump = (a, b) => { if (a.isPlayer || b.isPlayer) sfx.bump(); };
+race.onDamage = (k, amount, source) => {
+  spawnParticles(k.x, k.y, 10, '#ffb020', 130, 0.45, 4, 0.9);
+  if (k.isPlayer) {
+    race.damageFlash = 1; sfx.bump();
+    say(`-${amount} HEALTH (${source.toUpperCase()}!)`, 1.3);
+    announce(`Health ${Math.ceil(k.health)} of 100, ${k.lives} lives`);
+  }
+};
+race.onRespawn = (k) => {
+  if (k.isPlayer) { say(`WRECKED! ${k.lives} ${k.lives === 1 ? 'LIFE' : 'LIVES'} LEFT`, 2.4); sfx.spin(); announce(`Respawned with ${k.lives} lives left`); }
+};
+race.onGameOver = (k) => {
+  if (k.isPlayer && race.phase === 'race') { race.phase = 'gameover'; sfx.finish(); announce('Game over. All lives lost.'); }
+};
 race.onLap = (k) => {
   if (!k.isPlayer) return;
   const lapTime = race.time - race.lapStart;
@@ -143,7 +159,8 @@ function stepRace(dt) {
   }
   for (const k of race.karts) {
     const ctrl = k.isPlayer
-      ? { gas: input.gas, brake: input.brake, steer: input.steer, drift: input.drift }
+      ? (k.dead ? { gas: false, brake: true, steer: 0, drift: false }
+                : { gas: input.gas, brake: input.brake, steer: input.steer, drift: input.drift })
       : (k.finished ? { gas: true, brake: false, steer: aiControl(k, race.karts, dt, race).steer, drift: false }
                     : aiControl(k, race.karts, dt, race));
     driveKart(k, ctrl, dt, race);
@@ -164,19 +181,14 @@ function stepRace(dt) {
 
 function updateCamera(dt) {
   const p = race.player;
-  const look = 0.32;
-  const tx = p.x + p.vx * look, ty = p.y + p.vy * look - 30;
-  const ease = race.phase === 'menu' ? 0.4 : 4.2;
-  race.cam.x += (tx - race.cam.x) * Math.min(1, ease * dt);
-  race.cam.y += (ty - race.cam.y) * Math.min(1, ease * dt);
-  const targetZoom = race.phase === 'menu' ? 0.55
-    : Math.max(0.78, 0.98 - Math.abs(p.speed) / 2600) * Math.min(1.15, Math.max(0.72, W / 1250));
-  race.cam.zoom += (targetZoom - race.cam.zoom) * Math.min(1, 2.4 * dt);
+  let diff = Math.atan2(Math.sin(p.angle - race.camAngle), Math.cos(p.angle - race.camAngle));
+  race.camAngle += diff * Math.min(1, 5.2 * dt);
 }
 
 let menuAngle = 0;
 function update(dt) {
   if (race.msgT > 0) race.msgT -= dt;
+  if (race.damageFlash > 0) race.damageFlash = Math.max(0, race.damageFlash - dt * 2.2);
   for (const pt of race.particles) {
     pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
     pt.vx *= 0.92; pt.vy *= 0.92; pt.r += dt * 7;
@@ -186,11 +198,8 @@ function update(dt) {
   if (wasPressed('m')) { initAudio(); race.muted = toggleMute(); }
 
   if (race.phase === 'menu') {
-    menuAngle += dt * 0.05;
-    const c = posAt(360 + Math.sin(menuAngle) * 300, 0);
-    race.cam.x += (c.x - race.cam.x) * Math.min(1, dt * 0.7);
-    race.cam.y += (c.y - race.cam.y) * Math.min(1, dt * 0.7);
-    race.cam.zoom += (0.55 - race.cam.zoom) * Math.min(1, dt * 2);
+    menuAngle += dt * 0.35;
+    race.camAngle = race.player.angle + Math.sin(menuAngle) * 0.22;
     if (wasPressed('enter', ' ')) startRace();
     if (wasPressed('arrowleft', 'a')) cycleSkin(-1);
     if (wasPressed('arrowright', 'd')) cycleSkin(1);
@@ -212,6 +221,10 @@ function update(dt) {
   } else if (race.phase === 'pause') {
     if (wasPressed('p', 'escape', 'enter')) race.phase = 'race';
     if (wasPressed('r')) { resetToTrack(race.player); race.phase = 'race'; }
+  } else if (race.phase === 'gameover') {
+    updateCamera(dt);
+    if (wasPressed('enter', ' ')) startRace();
+    if (wasPressed('escape')) toMenu();
   } else if (race.phase === 'finish') {
     stepRace(dt * 0.55); updateCamera(dt);
     if (wasPressed('enter', ' ')) startRace();
@@ -244,7 +257,11 @@ canvas.addEventListener('pointerdown', (e) => {
     });
     const s = layout.start;
     if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) startRace();
-  } else if (race.phase === 'finish') {
+  } else if (race.phase === 'gameover') {
+    updateCamera(dt);
+    if (wasPressed('enter', ' ')) startRace();
+    if (wasPressed('escape')) toMenu();
+  } else if (race.phase === 'finish' || race.phase === 'gameover') {
     startRace();
   }
 });
@@ -261,29 +278,29 @@ function stageShot(name) {
   };
   if (name === 'grid') {
     race.phase = 'countdown'; race.count = 2.45;
-    race.cam.x = race.player.x + 40; race.cam.y = race.player.y - 130; race.cam.zoom = 0.94;
+    snapCamera();
   } else if (name === 'race') {
     race.phase = 'race'; race.time = 74.3;
     // Player runs third, rocket away at the kart ahead, peel on the line.
     const spots = [[198, -20], [224, 26], [212, -44], [186, 40], [174, -52], [162, 14]];
     race.karts.forEach((k, i) => { k.lap = 2; place(k, spots[i][0], spots[i][1], 392 - i * 9); });
-    race.player.item = 'turbo'; race.bestLap = 36.8;
+    race.player.item = 'turbo'; race.bestLap = 36.8; race.player.health = 72;
     race.peels.push({ x: race.karts[3].x + 46, y: race.karts[3].y - 26, owner: race.karts[0], age: 2, life: 20 });
     const ahead = race.karts[2];
     race.rockets.push({ x: (race.player.x + ahead.x) / 2, y: (race.player.y + ahead.y) / 2, angle: race.player.angle, speed: 640, target: ahead, owner: race.player, life: 5 });
-    say('LAP 2', 3);
-    updateStandings(); snapCamera(); race.cam.zoom = 0.9;
+    say('ITEM PICKUP: TURBO!', 3);
+    updateStandings(); snapCamera();
   } else if (name === 'drift') {
     race.phase = 'race'; race.time = 112.6;
     race.karts.forEach((k, i) => { k.lap = 3; place(k, 452 - i * 16, [0, -44, 40, -16, 52, -58][i], 420 - i * 18); });
     const p = race.player;
-    p.drift = 1; p.driftDir = 1; p.driftCharge = 1.1; p.boost = 1.2; p.shield = 6; p.item = 'turbo';
+    p.drift = 1; p.driftDir = 1; p.driftCharge = 1.1; p.boost = 1.2; p.shield = 6; p.item = 'turbo'; p.health = 38; p.lives = 2;
     p.angle += 0.42;
     for (let i = 0; i < 46; i++)
       spawnParticles(p.x - Math.cos(p.angle) * (20 + i * 2.4), p.y - Math.sin(p.angle) * (20 + i * 2.4) + (Math.random() - 0.5) * 26,
         1, i % 3 ? '#eef6ff' : '#9fdcff', 30, 0.9, 9, 0.55);
-    say('FINAL LAP!', 3);
-    updateStandings(); snapCamera(); race.cam.zoom = 0.92;
+    say('FINAL LAP! HEALTH LOW — FIND A + PICKUP', 3);
+    updateStandings(); snapCamera();
   } else if (name === 'finish') {
     race.phase = 'finish'; race.time = 118.4; race.bestLap = 36.8; race.justUnlocked = true;
     race.karts.forEach((k, i) => { k.lap = 3; k.finished = i < 3; k.finishTime = 118.4 + i * 2.7; place(k, 30 - i * 18, [-30, 34, -6, 48, -52, 16][i], 300); });
@@ -291,10 +308,9 @@ function stageShot(name) {
     updateStandings();
     race.standings = [race.karts[0], race.karts[1], race.karts[2], race.karts[3], race.karts[4], race.karts[5]];
     race.standings.forEach((k, i) => { k.place = i + 1; });
-    snapCamera(); race.cam.zoom = 0.8;
+    snapCamera();
   } else if (name === 'menu') {
-    race.phase = 'menu'; race.unlocked = true;
-    const c = posAt(30, 0); race.cam.x = c.x; race.cam.y = c.y; race.cam.zoom = 0.6;
+    race.phase = 'menu'; race.unlocked = true; snapCamera();
   }
 }
 

@@ -4,6 +4,8 @@ export const TRACK_HALF = 92;          // half the asphalt width, world units
 export const KART_RADIUS = 17;
 export const TOP_SPEED = 430;          // world units per second
 export const BOOST_SPEED = 610;
+export const MAX_HEALTH = 100;         // health points per life
+export const START_LIVES = 3;          // hearts; lose them all and it is game over
 
 export const RACERS = [
   { name: 'YOU',   color: '#e63b2e', dark: '#8f1d14', accent: '#ffd23f', skill: 1.0 },

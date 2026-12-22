@@ -1,6 +1,7 @@
 // Item boxes and their payloads: turbo, shield, peel and a homing rocket.
 // The draw is catch-up weighted — leaders get defence, trailers get speed.
-import { KART_RADIUS } from './config.js';
+import { KART_RADIUS, MAX_HEALTH } from './config.js';
+import { damageKart } from './karts.js';
 
 export function drawItem(place, total) {
   const t = total <= 1 ? 0 : (place - 1) / (total - 1);   // 0 leader … 1 last
@@ -40,7 +41,10 @@ export function useItem(k, race) {
 
 function hitKart(k, race, source) {
   if (k.shield > 0) { k.shield = 0; race.fx.shieldPop(k); return; }
-  if (k.spin <= 0) { k.spin = 1.15; k.boost = 0; k.drift = 0; race.fx.spin(k, source); }
+  if (k.spin <= 0) {
+    k.spin = 1.15; k.boost = 0; k.drift = 0; race.fx.spin(k, source);
+    damageKart(k, source === 'rocket' ? 38 : 26, race, source);
+  }
 }
 
 export function updateItems(race, dt) {
@@ -53,6 +57,20 @@ export function updateItems(race, dt) {
         k.item = drawItem(k.place, race.karts.length);
         box.taken = 6;
         race.fx.pickup(k);
+        break;
+      }
+    }
+  }
+  // Health pickups: the red-cross cubes repair whoever drives through.
+  for (const rep of race.repairs || []) {
+    rep.spin += dt * 2.2;
+    if (rep.taken > 0) { rep.taken -= dt; continue; }
+    for (const k of race.karts) {
+      if (k.finished || k.dead || k.health >= MAX_HEALTH) continue;
+      if (Math.hypot(k.x - rep.x, k.y - rep.y) < KART_RADIUS + 22) {
+        k.health = Math.min(MAX_HEALTH, k.health + 50);
+        rep.taken = 9;
+        race.fx.repair(k);
         break;
       }
     }

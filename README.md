@@ -6,10 +6,11 @@
 
 Built for the [make.fun best kart racer game bounty](https://make.fun/bounty/best-kart-racer-game-20261222-1600).
 
-An original kart racer for the browser: three laps of Palm Loop against
-five AI rivals, drift-boost corners, item boxes with catch-up-weighted
-Turbo / Shield / Peel / Rocket, a dirt shortcut, and a Golden Comet
-kart to unlock by finishing a race.
+An original 3D third-person kart racer for the browser: three laps of
+Palm Loop against five AI rivals, drift-boost corners, item pickups
+with catch-up-weighted Turbo / Shield / Peel / Rocket, a health bar
+with 3 lives and red-cross repair pickups, a dirt shortcut, and a
+Golden Comet kart to unlock by finishing a race.
 
 ![Starting grid](screenshots/1-grid.jpg)
 
