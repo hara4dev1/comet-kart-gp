@@ -1,5 +1,11 @@
 # Comet Kart GP
 
+[![make.fun bounty](https://make.fun/badge/best-kart-racer-game-20261222-1600.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
+![rank](https://make.fun/badge/best-kart-racer-game-20261222-1600/hara4dev1/comet-kart-gp/rank.svg)
+![reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/hara4dev1/comet-kart-gp/reward.svg)
+
+Built for the [make.fun best kart racer game bounty](https://make.fun/bounty/best-kart-racer-game-20261222-1600).
+
 An original kart racer for the browser: three laps of Palm Loop against
 five AI rivals, drift-boost corners, item boxes with catch-up-weighted
 Turbo / Shield / Peel / Rocket, a dirt shortcut, and a Golden Comet
