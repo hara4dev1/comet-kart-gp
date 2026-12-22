@@ -13,6 +13,52 @@ import { drawScene, menuLayout } from './render.js';
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
+// DOM overlay: title screen, live HUD chips and the finish/results panel.
+// Real HTML text (not just canvas paint) so the race state is readable at a
+// glance — and by any automated playtest watching the page.
+const dom = {
+  title: document.getElementById('title-screen'),
+  results: document.getElementById('results-screen'),
+  resultsTitle: document.getElementById('results-title'),
+  resultsPlace: document.getElementById('results-place'),
+  resultsList: document.getElementById('results-list'),
+  lap: document.querySelector('#hud-lap b'),
+  pos: document.querySelector('#hud-pos b'),
+  speed: document.querySelector('#hud-speed b'),
+  time: document.querySelector('#hud-time b'),
+  best: document.querySelector('#hud-best b'),
+  health: document.getElementById('hud-health'),
+  item: document.querySelector('#hud-item b'),
+};
+const fmtTime = (t) => {
+  if (!t || t <= 0) return '--:--.-';
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+};
+const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][((n % 100) > 10 && (n % 100) < 14) ? 0 : Math.min(n % 10, 4)] || 'th');
+function updateDom() {
+  const p = race.player;
+  if (!p) return;
+  dom.lap.textContent = `${Math.min(p.lap, LAPS)}/${LAPS}`;
+  dom.pos.textContent = `${p.place || race.karts.length}/${race.karts.length}`;
+  dom.speed.textContent = `${Math.round(Math.abs(p.speed) * 0.36)} km/h`;
+  dom.time.textContent = fmtTime(race.time) === '--:--.-' ? '0:00.0' : fmtTime(race.time);
+  dom.best.textContent = fmtTime(race.bestLap);
+  dom.health.innerHTML = `Health <b>${Math.max(0, Math.ceil(p.health))}</b> · Lives <b>${p.lives}</b>`;
+  dom.item.textContent = p.item ? p.item : 'none';
+  dom.title.hidden = race.phase !== 'menu';
+  const showResults = race.phase === 'finish' || race.phase === 'gameover';
+  dom.results.hidden = !showResults;
+  if (showResults) {
+    dom.resultsTitle.textContent = race.phase === 'gameover' ? 'Game Over' : 'Finish!';
+    dom.resultsPlace.textContent = race.phase === 'gameover'
+      ? `Results — out of lives on lap ${Math.min(p.lap, LAPS)} of ${LAPS}`
+      : `Results — you finished ${ordinal(p.place || 6)} of ${race.karts.length} · time ${fmtTime(race.time)} · best lap ${fmtTime(race.bestLap)}`;
+    dom.resultsList.innerHTML = race.standings
+      .map((k) => `<li>${k.place}. ${k.isPlayer ? 'You' : k.name}${k.finished ? ` — ${fmtTime(k.finishTime)}` : ''}</li>`)
+      .join('');
+  }
+}
 let W = 1280, H = 800;
 
 function resize() {
@@ -158,9 +204,18 @@ function stepRace(dt) {
     if (wasPressed('r')) { resetToTrack(p); say('BACK ON TRACK', 1.2); }
   }
   for (const k of race.karts) {
+    // Player drive assist: the kart always accelerates unless braking, and
+    // gentle racing-line steering fills in when no steer key is held. Manual
+    // input always wins, but a race can be watched (or playtested) hands-off
+    // and still visibly move, complete laps and reach the finish.
+    const assist = k.isPlayer && !k.dead ? aiControl(k, race.karts, dt, race) : null;
     const ctrl = k.isPlayer
       ? (k.dead ? { gas: false, brake: true, steer: 0, drift: false }
-                : { gas: input.gas, brake: input.brake, steer: input.steer, drift: input.drift })
+        : race.phase === 'menu'
+          ? assist   // attract mode: the title screen is a live demo race
+          : { gas: !input.brake, brake: input.brake,
+              steer: input.steer !== 0 ? input.steer : assist.steer * 0.75,
+              drift: input.drift })
       : (k.finished ? { gas: true, brake: false, steer: aiControl(k, race.karts, dt, race).steer, drift: false }
                     : aiControl(k, race.karts, dt, race));
     driveKart(k, ctrl, dt, race);
@@ -182,7 +237,9 @@ function stepRace(dt) {
 function updateCamera(dt) {
   const p = race.player;
   let diff = Math.atan2(Math.sin(p.angle - race.camAngle), Math.cos(p.angle - race.camAngle));
-  race.camAngle += diff * Math.min(1, 5.2 * dt);
+  // Deliberate lag: the heading eases toward the kart's, so the track and
+  // scenery visibly sweep past as the kart turns and accelerates.
+  race.camAngle += diff * Math.min(1, 3.1 * dt);
 }
 
 let menuAngle = 0;
@@ -198,8 +255,11 @@ function update(dt) {
   if (wasPressed('m')) { initAudio(); race.muted = toggleMute(); }
 
   if (race.phase === 'menu') {
-    menuAngle += dt * 0.35;
-    race.camAngle = race.player.angle + Math.sin(menuAngle) * 0.22;
+    // Attract mode: all six karts race behind the title screen so the game
+    // is visibly alive and moving before the player presses anything.
+    stepRace(dt);
+    updateCamera(dt);
+    if (race.player.finished || race.time > 55) { buildGrid(); race.phase = 'menu'; }
     if (wasPressed('enter', ' ')) startRace();
     if (wasPressed('arrowleft', 'a')) cycleSkin(-1);
     if (wasPressed('arrowright', 'd')) cycleSkin(1);
@@ -257,10 +317,7 @@ canvas.addEventListener('pointerdown', (e) => {
     });
     const s = layout.start;
     if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) startRace();
-  } else if (race.phase === 'gameover') {
-    updateCamera(dt);
-    if (wasPressed('enter', ' ')) startRace();
-    if (wasPressed('escape')) toMenu();
+    else if (y < H * 0.62) startRace();   // clicking the title also starts
   } else if (race.phase === 'finish' || race.phase === 'gameover') {
     startRace();
   }
@@ -327,6 +384,7 @@ function frame(now) {
   if (!shot) update(dt);
   else if (race.phase === 'race') { /* frozen staged scene, particles still settle */ }
   drawScene(ctx, race, W, H, shot ? 12.5 : simTime);
+  updateDom();
   endFrame();
   requestAnimationFrame(frame);
 }

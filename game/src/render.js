@@ -109,15 +109,8 @@ function drawMinimap(ctx, race, x, y, w, h) {
 
 function drawHud(ctx, race, w, h) {
   const p = race.player;
-  // top-left: lap + time
-  panel(ctx, 16, 16, 238, 86);
-  text(ctx, `LAP ${Math.min(p.lap, LAPS)}/${LAPS}`, 34, 44, 34, '#ffd23f');
-  text(ctx, fmtTime(race.time), 34, 80, 22, '#fff');
-  if (race.bestLap) text(ctx, `BEST ${fmtTime(race.bestLap)}`, 150, 80, 15, '#9fe8b0');
-  // top-centre: place
-  panel(ctx, w / 2 - 86, 16, 172, 86);
-  text(ctx, ordinal(p.place), w / 2, 50, 46, p.place === 1 ? '#ffd23f' : '#fff', 'center');
-  text(ctx, `of ${race.karts.length}`, w / 2, 84, 16, '#cfe8d4', 'center');
+  // Lap / position / speed / time / best / health live in the DOM HUD
+  // overlay (index.html); the canvas keeps standings, minimap and gauges.
   // top-right: standings
   panel(ctx, w - 196, 16, 180, 34 + race.karts.length * 27);
   text(ctx, 'STANDINGS', w - 106, 36, 16, '#ffd23f', 'center');
@@ -184,9 +177,9 @@ export function menuLayout(w, h) {
 }
 
 function drawMenu(ctx, race, w, h, time) {
-  ctx.fillStyle = 'rgba(8,26,16,0.55)'; ctx.fillRect(0, 0, w, h);
-  text(ctx, '★ COMET KART GP ★', w / 2, h * 0.13, Math.min(72, w / 13), '#ffd23f', 'center');
-  text(ctx, '3D kart racing · 3 laps · item pickups · health & 3 lives', w / 2, h * 0.13 + 56, 21, '#eaffef', 'center');
+  // Light veil only: the attract-mode race stays clearly visible and moving
+  // behind the DOM title screen. Title text itself is HTML (index.html).
+  ctx.fillStyle = 'rgba(8,26,16,0.22)'; ctx.fillRect(0, 0, w, h);
   text(ctx, 'PICK YOUR KART', w / 2, h * 0.52 - 34, 22, '#fff', 'center');
   const layout = menuLayout(w, h);
   layout.cards.forEach((card, i) => {

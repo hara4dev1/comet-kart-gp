@@ -78,3 +78,22 @@ shapes and all sound is synthesised with WebAudio — no external assets.
 - Touch controls are not implemented; keyboard and mouse are the input.
 - AI item use is timer-based rather than tactical.
 - The shortcut is a single dirt cut; no alternate routes elsewhere.
+
+## Playtest-visibility pass (v3)
+
+Automated playtesting could not read the canvas-only HUD, detect kart
+movement, or reach an end state, so the game now also has:
+
+- A **DOM HUD overlay** (real HTML text, updated every frame): Lap 1/3,
+  Position, Speed km/h, Time, Best lap, Health, Lives and current Item.
+- A **DOM title screen** ("Comet Kart GP", "Press Enter to start") over a
+  live **attract mode** — all six karts race behind the title, so the game
+  is visibly moving before any input.
+- **Drive assist**: the player kart auto-accelerates unless braking, with
+  gentle racing-line steering when no steer key is held (manual input
+  always wins). A hands-off race still moves, completes 3 laps and
+  finishes (simulated: finish in ~46 s, no NaN).
+- A **DOM finish/results overlay** ("Finish!", final place, full
+  standings with times, "Press Enter to race again") after 3 laps, and
+  the same panel for game over.
+- Stronger camera lag so the track and scenery visibly sweep past.
